@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	svcsetup "github.com/ngq/admin-platform/internal/service/setup"
+	modsetup "github.com/ngq/admin-platform/internal/module/setup"
 	gorp "github.com/ngq/gorp"
 )
 
@@ -108,7 +108,7 @@ database:
 	cleanup := ensureSetupModePlaceholderEnv()
 	defer cleanup()
 
-	setupSvc := svcsetup.NewService(svcsetup.Options{
+	setupSvc := modsetup.NewService(modsetup.Options{
 		Initialized: false,
 		Reason:      "database not configured",
 	})

@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	hdlrsetup "github.com/ngq/admin-platform/app/http/handler/setup"
 	"github.com/ngq/admin-platform/cmd/app/seed"
-	"github.com/ngq/admin-platform/internal/datainfra"
-	svcsetup "github.com/ngq/admin-platform/internal/service/setup"
+	modsetup "github.com/ngq/admin-platform/internal/module/setup"
+	"github.com/ngq/admin-platform/internal/pkg/datainfra"
+	"github.com/ngq/admin-platform/internal/router"
 	"github.com/ngq/admin-platform/migrations"
 	gorp "github.com/ngq/gorp"
 	datacontract "github.com/ngq/gorp/framework/contract/data"
@@ -44,7 +44,7 @@ type readinessProbeResult struct {
 
 func probeDatabaseReadiness(projectRoot string) readinessProbeResult {
 	if strings.TrimSpace(projectRoot) == "" {
-		projectRoot = svcsetup.ResolveProjectRoot()
+		projectRoot = modsetup.ResolveProjectRoot()
 	}
 
 	envPath := filepath.Join(projectRoot, ".env")
@@ -232,7 +232,7 @@ func runSetupWizardServer(projectRoot string, probe readinessProbeResult) (bool,
 	defer cancelSetup()
 
 	var completed atomic.Bool
-	setupSvc := svcsetup.NewService(svcsetup.Options{
+	setupSvc := modsetup.NewService(modsetup.Options{
 		Initialized:  false,
 		ProjectRoot:  projectRoot,
 		Reason:       probe.reason,
@@ -252,7 +252,7 @@ func runSetupWizardServer(projectRoot string, probe readinessProbeResult) (bool,
 	return completed.Load(), err
 }
 
-func setupWizardRuntimeOptions(setupSvc *svcsetup.Service) []gorp.Option {
+func setupWizardRuntimeOptions(setupSvc *modsetup.Service) []gorp.Option {
 	return []gorp.Option{
 		gorp.HTTP(gorp.HTTPServiceOptions{
 			DisableGorm:  true,
@@ -268,8 +268,9 @@ func setupWizardRuntimeOptions(setupSvc *svcsetup.Service) []gorp.Option {
 	}
 }
 
-func registerSetupWizardRoutes(rt *gorp.HTTPRuntime, setupSvc *svcsetup.Service) error {
-	hdlrsetup.RegisterRoutes(rt.Router.Group("/api/v1"), setupSvc)
+func registerSetupWizardRoutes(rt *gorp.HTTPRuntime, setupSvc *modsetup.Service) error {
+	setupRoutes := router.NewSetupRoutes(modsetup.NewHandler(setupSvc))
+	setupRoutes.RegisterPublic(rt.Router.Group("/api/v1"))
 	rt.Router.NoRoute(func(ctx gorp.Context) {
 		ctx.AbortWithJSON(http.StatusServiceUnavailable, httpx.Response{
 			Code:    httpx.CodeFailedPrecondition,

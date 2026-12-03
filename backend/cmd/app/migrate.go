@@ -11,7 +11,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/ngq/admin-platform/internal/data/po"
 	"github.com/ngq/admin-platform/migrations"
 	gorp "github.com/ngq/gorp"
 	gorpMigrate "github.com/ngq/gorp/framework/pkg/migrate"
@@ -28,29 +27,13 @@ func migrateWithFS(rt *gorp.HTTPRuntime, fsys fs.FS, dirOverride string) error {
 		return nil
 	}
 
-	env, driver, mode := resolveMigrateSettings(rt)
+	_, driver, _ := resolveMigrateSettings(rt)
 
 	ctx, cancel := context.WithTimeout(context.Background(), migrateTimeout)
 	defer cancel()
 
-	// 生产环境或显式指定 goose 模式：严格使用版本化 SQL 迁移，禁止 AutoMigrate
-	if env == "production" || mode == "goose" {
-		return runGooseUp(ctx, rt, driver, fsys, dirOverride)
-	}
-
-	// 开发/测试环境：默认 hybrid（按当前驱动执行对应方言的 goose 脚本；对 mysql/sqlite 补充 AutoMigrate 方便开发迭代）
-	if mode != "auto" {
-		if err := runGooseUp(ctx, rt, driver, fsys, dirOverride); err != nil {
-			return err
-		}
-	}
-
-	// PostgreSQL 下部分 PO 含 MySQL 专属 tag（如 tinyint/bigint unsigned），由 goose 迁移文件统一维护表结构
-	if driver == "postgres" {
-		return nil
-	}
-
-	return autoMigrateModels(rt)
+	// 严格使用 Goose 版本化 SQL 迁移，禁止运行期 AutoMigrate
+	return runGooseUp(ctx, rt, driver, fsys, dirOverride)
 }
 
 func resolveMigrateSettings(rt *gorp.HTTPRuntime) (env, driver, mode string) {
@@ -93,26 +76,6 @@ func runGooseUp(ctx context.Context, rt *gorp.HTTPRuntime, driver string, fsys f
 		return fmt.Errorf("goose migrate up (%s): %w", canonicalDriver, err)
 	}
 	return nil
-}
-
-func autoMigrateModels(rt *gorp.HTTPRuntime) error {
-	rt.DB.Config.DisableForeignKeyConstraintWhenMigrating = true
-	return rt.DB.AutoMigrate(
-		&po.AdminUserPO{},
-		&po.DepartmentPO{},
-		&po.RolePO{},
-		&po.UserRolePO{},
-		&po.MenuPO{},
-		&po.ButtonPO{},
-		&po.APIPO{},
-		&po.RoleMenuPO{},
-		&po.RoleAPIPO{},
-		&po.RoleButtonPO{},
-		&po.SysParamPO{},
-		&po.OperationLogPO{},
-		&po.LoginLogPO{},
-		&po.ErrorLogPO{},
-	)
 }
 
 func maybeHandleMigrateCLI(args []string) (bool, error) {

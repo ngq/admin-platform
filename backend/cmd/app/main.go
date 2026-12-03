@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	svcsetup "github.com/ngq/admin-platform/internal/service/setup"
+	modsetup "github.com/ngq/admin-platform/internal/module/setup"
 	gorp "github.com/ngq/gorp"
 )
 
@@ -17,7 +17,7 @@ func main() {
 		return
 	}
 
-	projectRoot := svcsetup.ResolveProjectRoot()
+	projectRoot := modsetup.ResolveProjectRoot()
 	probe := probeDatabaseReadiness(projectRoot)
 	if probe.needsSetup {
 		completed, err := runSetupWizardServer(projectRoot, probe)
@@ -30,7 +30,7 @@ func main() {
 		}
 	}
 
-	if err := gorp.Run(gorp.WithMonoGovernance(), gorp.WithContractHTTPMode(), gorp.WithMigrate(migrate), gorp.WithSetup(setup)); err != nil {
+	if err := gorp.Run(gorp.WithMonoGovernance(), gorp.WithContractHTTPMode(), gorp.WithMigrate(migrate), gorp.WithSetup(setupApp)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/casbin/casbin/v2"
-	"github.com/ngq/admin-platform/internal/data/po"
-	"github.com/ngq/admin-platform/internal/datainfra"
-	svciam "github.com/ngq/admin-platform/internal/service/iam"
+	po "github.com/ngq/admin-platform/internal/model"
+	"github.com/ngq/admin-platform/internal/module/iam"
+	"github.com/ngq/admin-platform/internal/pkg/datainfra"
 	gorp "github.com/ngq/gorp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -25,7 +25,7 @@ func Run(_ *gorp.HTTPRuntime, d *datainfra.Data, enforcer *casbin.SyncedEnforcer
 		}
 		var user po.AdminUserPO
 		if err := tx.Where("username = ?", "admin").First(&user).Error; err == gorm.ErrRecordNotFound {
-			password, e := svciam.HashPassword("admin123")
+			password, e := iam.HashPassword("admin123")
 			if e != nil {
 				return e
 			}

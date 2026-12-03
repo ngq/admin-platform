@@ -6,7 +6,7 @@ import (
 	"testing/fstest"
 
 	"github.com/glebarez/sqlite"
-	"github.com/ngq/admin-platform/internal/data/po"
+	po "github.com/ngq/admin-platform/internal/model"
 	"github.com/ngq/admin-platform/migrations"
 	gorp "github.com/ngq/gorp"
 	datacontract "github.com/ngq/gorp/framework/contract/data"
@@ -39,86 +39,72 @@ func openTestSQLiteDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestMigrateWithFS_ProductionUsesGooseAndSkipsAutoMigrate(t *testing.T) {
-	db := openTestSQLiteDB(t)
-	rt := &gorp.HTTPRuntime{
-		DB: db,
-		Config: stubConfig{values: map[string]string{
-			"app.env":         "production",
-			"database.driver": "sqlite",
-		}},
-	}
+func TestMigrateWithFS_UsesGooseForAllEnvironments(t *testing.T) {
+	for _, env := range []string{"dev", "production"} {
+		t.Run(env, func(t *testing.T) {
+			db := openTestSQLiteDB(t)
+			rt := &gorp.HTTPRuntime{
+				DB: db,
+				Config: stubConfig{values: map[string]string{
+					"app.env":         env,
+					"database.driver": "sqlite",
+				}},
+			}
 
-	if err := migrateWithFS(rt, migrations.FS, ""); err != nil {
-		t.Fatalf("production sqlite migrate failed: %v", err)
-	}
+			if err := migrateWithFS(rt, migrations.FS, ""); err != nil {
+				t.Fatalf("%s sqlite migrate failed: %v", env, err)
+			}
 
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("unwrap sqlDB: %v", err)
-	}
-	ver, err := gorpMigrate.GetDBVersion(context.Background(), sqlDB, "sqlite")
-	if err != nil {
-		t.Fatalf("GetDBVersion failed: %v", err)
-	}
-	if ver != 1 {
-		t.Fatalf("expected goose version 1, got %d", ver)
-	}
-	if !db.Migrator().HasTable(&po.AdminUserPO{}) || !db.Migrator().HasTable(&po.CasbinRulePO{}) {
-		t.Fatal("expected goose migration to create sys_users and casbin_rule tables")
-	}
-}
+			sqlDB, err := db.DB()
+			if err != nil {
+				t.Fatalf("unwrap sqlDB: %v", err)
+			}
+			ver, err := gorpMigrate.GetDBVersion(context.Background(), sqlDB, "sqlite")
+			if err != nil {
+				t.Fatalf("GetDBVersion failed: %v", err)
+			}
+			if ver != 1 {
+				t.Fatalf("expected goose version 1, got %d", ver)
+			}
 
-func TestMigrateWithFS_DevHybridRunsGooseAndAutoMigrateAndSupportsGroupName(t *testing.T) {
-	db := openTestSQLiteDB(t)
-	rt := &gorp.HTTPRuntime{
-		DB: db,
-		Config: stubConfig{values: map[string]string{
-			"app.env":               "dev",
-			"database.driver":       "sqlite",
-			"database.migrate_mode": "hybrid",
-		}},
-	}
+			for _, m := range []any{
+				&po.AdminUserPO{},
+				&po.DepartmentPO{},
+				&po.RolePO{},
+				&po.UserRolePO{},
+				&po.MenuPO{},
+				&po.ButtonPO{},
+				&po.APIPO{},
+				&po.RoleMenuPO{},
+				&po.RoleAPIPO{},
+				&po.RoleButtonPO{},
+				&po.SysParamPO{},
+				&po.OperationLogPO{},
+				&po.LoginLogPO{},
+				&po.ErrorLogPO{},
+				&po.CasbinRulePO{},
+			} {
+				if !db.Migrator().HasTable(m) {
+					t.Fatalf("expected table for %T to exist after goose migrate", m)
+				}
+			}
 
-	if err := migrateWithFS(rt, migrations.FS, ""); err != nil {
-		t.Fatalf("dev hybrid migrate failed: %v", err)
-	}
-
-	for _, model := range []any{
-		&po.AdminUserPO{},
-		&po.DepartmentPO{},
-		&po.RolePO{},
-		&po.UserRolePO{},
-		&po.MenuPO{},
-		&po.ButtonPO{},
-		&po.APIPO{},
-		&po.RoleMenuPO{},
-		&po.RoleAPIPO{},
-		&po.RoleButtonPO{},
-		&po.SysParamPO{},
-		&po.OperationLogPO{},
-		&po.LoginLogPO{},
-		&po.ErrorLogPO{},
-	} {
-		if !db.Migrator().HasTable(model) {
-			t.Fatalf("expected table for %T to exist after dev migrate", model)
-		}
-	}
-
-	api := po.APIPO{
-		Group:  "user",
-		Path:   "/api/v1/users",
-		Method: "GET",
-	}
-	if err := db.Create(&api).Error; err != nil {
-		t.Fatalf("create APIPO: %v", err)
-	}
-	var count int64
-	if err := db.Model(&po.APIPO{}).Where("group_name = ?", "user").Count(&count).Error; err != nil {
-		t.Fatalf("query by group_name: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("expected 1 row matching group_name='user', got %d", count)
+			api := po.APIPO{
+				Group:  "user",
+				Path:   "/api/v1/users",
+				Method: "GET",
+			}
+			if err := db.Create(&api).Error; err != nil {
+				t.Fatalf("create APIPO: %v", err)
+			}
+			var count int64
+			if err := db.Model(&po.APIPO{}).Where("group_name = ?", "user").Count(&count).Error; err != nil {
+				t.Fatalf("query by group_name: %v", err)
+			}
+			if count != 1 {
+				t.Fatalf("expected 1 row matching group_name='user', got %d", count)
+			}
+		})
 	}
 }
 

@@ -13,8 +13,8 @@ server:
 database:
   driver: mysql
   dsn: env(DATABASE_DSN)
-  # migrate_mode: hybrid (开发期先执行 goose 再补充 AutoMigrate；goose: 仅用 goose；auto: 仅 AutoMigrate；production 环境强制仅使用 goose)
-  migrate_mode: hybrid
+  # 统一使用 Goose 版本化 SQL 迁移（backend/migrations/），禁止运行期 AutoMigrate
+  migrate_mode: goose
 
 log:
   level: debug
